@@ -1,0 +1,22 @@
+# 테스트 문서 생성
+@"
+BankSystem_16 장애 이력
+
+[2026-01-15] db_windows CPU 급증 사건
+- 증상: db_windows CPU 94% 급증, 응답지연 3.2초
+- 원인: 인덱스 없는 쿼리 풀스캔 발생
+- 조치: 쿼리 최적화 및 인덱스 추가
+- 재발방지: 슬로우쿼리 모니터링 추가
+
+[2026-02-03] web_linux 503 오류
+- 증상: Apache 503 에러 다수 발생
+- 원인: 로그 디스크 100% 풀참
+- 조치: 로그 로테이션 설정, 디스크 정리
+- 재발방지: 디스크 사용량 80% 알람 추가
+
+[2026-03-20] was_windows 응답지연
+- 증상: Tomcat 응답시간 5초 이상
+- 원인: JVM 힙 메모리 부족, GC 과부하
+- 조치: JVM 힙 4GB로 증설
+- 재발방지: GC 로그 모니터링
+"@ | Out-File -FilePath d:\AI\source\agentic_ai_exam\rag\docs\microrca_manual.txt -Encoding UTF8
