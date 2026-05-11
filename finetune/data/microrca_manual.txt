@@ -1,0 +1,134 @@
+MicroRCA 시스템 매뉴얼
+========================
+
+## 1. 개요
+
+MicroRCA는 서버 성능 이상 징후의 근본 원인을 자동으로 분석하는 AIOps 시스템입니다.
+BankSystem_16 환경(Apache/Linux 웹서버, Tomcat+MySQL 기반 WAS+DB)을 대상으로 합니다.
+PC Algorithm 기반의 인과 그래프 분석과 Granger 인과성 검정을 결합하여 장애의 근본 원인을 탐지합니다.
+
+
+## 2. 대상 시스템 아키텍처
+
+BankSystem_16은 3티어 구조로 구성됩니다.
+
+- Tier 1 (Web Layer): Apache HTTP Server (Linux)
+- Tier 2 (WAS Layer): Tomcat (Windows)
+- Tier 3 (DB Layer): MySQL (Windows)
+
+장애는 일반적으로 하위 계층(DB)에서 발생하여 상위 계층(WAS, Web)으로 전파됩니다.
+
+
+## 3. 메트릭 분류 체계 (METRIC_TIERS)
+
+### Tier 1 — 근본 원인 후보 메트릭 (Root Cause Candidates)
+이 계층의 메트릭이 이상을 보이면 직접적인 근본 원인으로 판단합니다.
+
+- cpu_usage: CPU 사용률 (%). 임계치 초과 시 CPU 병목 의심.
+- memory_usage: 물리 메모리 사용률 (%). 높을수록 swap 사용 증가.
+- disk_usage: 디스크 사용률 (%). 95% 이상이면 즉시 조치 필요.
+- network_latency: 네트워크 지연 시간 (ms). 높으면 인프라 문제 의심.
+
+### Tier 2 — 중간 인과 메트릭 (Intermediate Metrics)
+Tier 1 이상의 결과로 나타나거나 Tier 3에 영향을 주는 메트릭입니다.
+
+- runqueue: CPU 실행 대기 프로세스 수. cpu_usage와 강한 양의 상관관계.
+- swapused: 스왑 메모리 사용량 (MB). memory_usage 고갈 시 급증.
+- iowait: I/O 대기 시간 비율 (%). 디스크 병목 시 상승.
+- db_connections: DB 커넥션 수. 풀 고갈 시 응답 지연 유발.
+- tomcat_threads: Tomcat 스레드 수. 포화 시 요청 처리 불가.
+- heap_usage: JVM 힙 메모리 사용률 (%). GC 빈도와 비례.
+
+### Tier 3 — 증상/결과 메트릭 (Symptom Metrics)
+장애의 최종 결과로 나타나는 메트릭입니다. 이 계층만 이상하면 상위 계층을 추가 분석합니다.
+
+- web_responsetime: 웹 계층 응답 시간 (ms). 최종 사용자가 체감하는 지표.
+- was_responsetime: WAS 계층 응답 시간 (ms).
+- db_responsetime: DB 계층 응답 시간 (ms).
+- http_error_rate: HTTP 에러율 (%). 503, 500 에러 포함.
+- gc_time: JVM GC 소요 시간 (ms). heap_usage 고갈 시 급증.
+
+
+## 4. 근본 원인 판단 기준
+
+MicroRCA는 아래 두 가지 조건으로 근본 원인을 판단합니다.
+
+### 기본 조건 (Primary Condition)
+- dev_ratio >= 0.7 (정상 편차 대비 이상 편차 비율)
+- score_ratio >= 0.5 (전체 이상 점수 대비 해당 메트릭 기여 비율)
+
+### 인과 오버라이드 조건 (Causal Override)
+인과 그래프 상 상위 계층 메트릭이 강한 인과 신호를 보낼 때 적용됩니다.
+- tier <= 2
+- votes >= 2 (Granger 인과성 투표 수)
+- score_ratio >= 0.4
+- dev_ratio >= 0.3
+
+
+## 5. 주요 장애 패턴
+
+### 패턴 1: CPU 병목
+증상: cpu_usage 급등 → runqueue 증가 → responsetime 상승
+원인: 특정 프로세스의 CPU 독점 또는 트래픽 급증
+조치: 프로세스 점검, 부하 분산
+
+### 패턴 2: 메모리 고갈
+증상: memory_usage 급등 → swapused 증가 → iowait 상승 → 전체 성능 저하
+원인: 메모리 누수 또는 캐시 과다 사용
+조치: 메모리 누수 프로세스 확인, 메모리 증설
+
+### 패턴 3: DB 병목
+증상: db_responsetime 급등 → was_responsetime 상승 → web_responsetime 상승
+원인: 슬로우 쿼리, 커넥션 고갈, 락 경합
+조치: 슬로우 쿼리 분석, 커넥션 풀 조정, 인덱스 최적화
+
+### 패턴 4: 디스크 고갈
+증상: disk_usage 급등 → iowait 상승 → Apache 503 에러 발생
+원인: 로그 파일 누적, 대용량 파일 생성
+조치: 로그 로테이션 설정, 불필요 파일 삭제
+
+### 패턴 5: JVM GC 과부하
+증상: heap_usage 급등 → gc_time 급증 → tomcat_threads 포화 → was_responsetime 상승
+원인: 메모리 누수, 힙 사이즈 부족
+조치: JVM 힙 증설, GC 로그 분석
+
+### 패턴 6: 네트워크 지연
+증상: network_latency 상승 → web_responsetime 상승
+원인: 네트워크 장비 이상, 대역폭 포화
+조치: 네트워크 장비 점검, 대역폭 확인
+
+
+## 6. 이상 탐지 알고리즘
+
+MicroRCA는 앙상블 방식으로 이상 점수를 계산합니다.
+
+- Reconstruction Error: 오토인코더 기반 재구성 오차
+- Granger-RCA: Granger 인과성 기반 원인 메트릭 투표
+- Causal PC-RCA: PC Algorithm 기반 DAG에서 인과 경로 추적
+
+세 가지 방법의 결과를 종합하여 최종 근본 원인을 결정합니다.
+effective_z = deviation * (NormalStd ^ 0.7) 공식을 사용하여 기저 편차가 큰 메트릭의 과대 평가를 보정합니다.
+
+
+## 7. 운영 가이드
+
+### 정상 범위 기준값 (BankSystem_16)
+- cpu_usage: 0 ~ 70%
+- memory_usage: 0 ~ 80%
+- disk_usage: 0 ~ 90%
+- runqueue: 0 ~ 4
+- web_responsetime: 0 ~ 500ms
+- db_responsetime: 0 ~ 300ms
+- swapused: 0 ~ 1024MB
+
+### 즉시 조치 필요 임계값
+- cpu_usage >= 90%
+- memory_usage >= 95%
+- disk_usage >= 95%
+- db_responsetime >= 3000ms
+- web_responsetime >= 5000ms
+
+### 모니터링 주기
+- 메트릭 수집: 60초 간격
+- 이상 탐지 실행: 수집 후 즉시
+- 알림 발송: 근본 원인 탐지 시 Slack/이메일

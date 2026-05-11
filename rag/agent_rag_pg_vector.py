@@ -24,7 +24,9 @@ from langgraph.prebuilt import create_react_agent
 
 # ── 설정 ──────────────────────────────
 OLLAMA_URL = "http://192.168.0.42:11434"
-MODEL = "qwen3:8b"
+# MODEL = "qwen3:8b"
+MODEL = "microrca"
+
 # 빠른 모델로 교체
 # MODEL = "llama3.2:latest"   # 2GB, 매우 빠름
 
